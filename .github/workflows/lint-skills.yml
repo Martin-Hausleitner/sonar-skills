@@ -1,0 +1,41 @@
+name: lint-skills
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  frontmatter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate SKILL.md frontmatter
+        run: |
+          set -euo pipefail
+          fail=0
+          shopt -s nullglob
+          for f in skills/*/SKILL.md; do
+            echo "checking $f"
+            # Frontmatter must be the first non-empty content and start with ---
+            if ! head -n 1 "$f" | grep -qx -- '---'; then
+              echo "::error file=$f::missing opening --- on line 1"
+              fail=1
+              continue
+            fi
+            # Extract the block between the first two --- markers
+            block="$(awk '/^---$/{c++; next} c==1{print} c==2{exit}' "$f")"
+            for key in name description; do
+              if ! grep -qE "^${key}:" <<<"$block"; then
+                echo "::error file=$f::frontmatter missing required key '$key'"
+                fail=1
+              fi
+            done
+          done
+          if [ "$fail" -ne 0 ]; then
+            exit 1
+          fi
+          echo "all SKILL.md files pass frontmatter check"
